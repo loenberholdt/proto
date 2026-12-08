@@ -8,6 +8,18 @@
 
 class UAbilitySystemComponent;
 
+// A list of stats that shows up as a dropdown in Blueprints.
+UENUM(BlueprintType)
+enum class EVitalStat : uint8
+{
+	Health,
+	Stamina,
+	Focus,
+	Hunger,
+	Thirst,
+	Sleep
+};
+
 UCLASS()
 class THIRDPERSONPROTO_API ASurvivalPlayerState : public APlayerState, public IAbilitySystemInterface
 {
@@ -16,12 +28,10 @@ class THIRDPERSONPROTO_API ASurvivalPlayerState : public APlayerState, public IA
 public:
 	ASurvivalPlayerState();
 
-	// Required by the interface: lets the engine find this player's ability system.
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
 	USurvivalAttributeSet* GetSurvivalAttributes() const { return AttributeSet; }
 
-	// Read-only values for Blueprints (the HUD will use these).
 	UFUNCTION(BlueprintPure, Category = "Vitals") float GetHealth() const { return AttributeSet->GetHealth(); }
 	UFUNCTION(BlueprintPure, Category = "Vitals") float GetMaxHealth() const { return AttributeSet->GetMaxHealth(); }
 	UFUNCTION(BlueprintPure, Category = "Vitals") float GetStamina() const { return AttributeSet->GetStamina(); }
@@ -32,9 +42,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Survival") float GetThirst() const { return AttributeSet->GetThirst(); }
 	UFUNCTION(BlueprintPure, Category = "Survival") float GetSleep() const { return AttributeSet->GetSleep(); }
 
-	// Temporary test helper so we can change health from a Blueprint.
+	// Temporary test helpers. Remove or hide these before release.
 	UFUNCTION(BlueprintCallable, Category = "Vitals|Debug")
-	void DebugAddHealth(float Amount);
+	void DebugAddStat(EVitalStat Stat, float Amount);
+
+	UFUNCTION(BlueprintCallable, Category = "Vitals|Debug")
+	void DebugPrintStats() const;
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Abilities")
