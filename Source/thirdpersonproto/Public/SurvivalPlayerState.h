@@ -7,6 +7,7 @@
 #include "SurvivalPlayerState.generated.h"
 
 class UAbilitySystemComponent;
+class UInventoryComponent;
 
 // A list of stats that shows up as a dropdown in Blueprints.
 UENUM(BlueprintType)
@@ -48,6 +49,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Vitals|Debug")
 	void DebugPrintStats() const;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inventory")
+	TObjectPtr<UInventoryComponent> Inventory;
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Abilities")
