@@ -85,6 +85,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tool")
 	int32 ToolTier = 0;
 
+	// For tools: how much "work" one swing does to a resource node. 0 = not a harvesting tool.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tool")
+	float ToolPower = 0.f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment")
 	EEquipSlot EquipSlot = EEquipSlot::None;
 

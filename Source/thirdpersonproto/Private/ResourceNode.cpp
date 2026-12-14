@@ -33,6 +33,8 @@ bool AResourceNode::Harvest(APawn* Harvester, int32 ToolTier, float Power)
 {
 	// Only the server decides what happens.
 	if (!HasAuthority() || !Harvester) return false;
+	// Held items with no tool power (a carrot, say) can't harvest.
+	if (Power <= 0.f) return false;
 
 	if (ToolTier < RequiredTier)
 	{

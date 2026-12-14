@@ -8,6 +8,7 @@
 
 class UAbilitySystemComponent;
 class UInventoryComponent;
+class UHotbarComponent;
 
 // A list of stats that shows up as a dropdown in Blueprints.
 UENUM(BlueprintType)
@@ -52,6 +53,9 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Inventory")
 	TObjectPtr<UInventoryComponent> Inventory;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hotbar")
+	TObjectPtr<UHotbarComponent> Hotbar;
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Abilities")

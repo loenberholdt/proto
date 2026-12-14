@@ -2,6 +2,7 @@
 #include "AbilitySystemComponent.h"
 #include "Engine/Engine.h"
 #include "InventoryComponent.h"
+#include "HotbarComponent.h"
 
 ASurvivalPlayerState::ASurvivalPlayerState()
 {
@@ -11,6 +12,7 @@ ASurvivalPlayerState::ASurvivalPlayerState()
 
 	AttributeSet = CreateDefaultSubobject<USurvivalAttributeSet>(TEXT("AttributeSet"));
 	Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("Inventory"));
+	Hotbar = CreateDefaultSubobject<UHotbarComponent>(TEXT("Hotbar"));
 }
 
 UAbilitySystemComponent* ASurvivalPlayerState::GetAbilitySystemComponent() const
