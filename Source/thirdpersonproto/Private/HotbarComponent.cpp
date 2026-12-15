@@ -74,3 +74,35 @@ void UHotbarComponent::ServerCycle_Implementation(int32 Direction)
 	SelectedIndex = ((SelectedIndex + Direction) % N + N) % N;
 	OnRep_Hotbar();
 }
+
+void UHotbarComponent::AutoAssign(UItemDefinition* Item)
+{
+	if (!Item || !GetOwner() || !GetOwner()->HasAuthority()) return;
+	if (Slots.Contains(Item)) return; // already on the bar
+
+	for (int32 i = 0; i < Slots.Num(); ++i)
+	{
+		if (!Slots[i])
+		{
+			Slots[i] = Item;
+			OnRep_Hotbar();
+			return;
+		}
+	}
+}
+
+void UHotbarComponent::ClearItem(UItemDefinition* Item)
+{
+	if (!Item || !GetOwner() || !GetOwner()->HasAuthority()) return;
+
+	bool bChanged = false;
+	for (TObjectPtr<UItemDefinition>& Slot : Slots)
+	{
+		if (Slot == Item)
+		{
+			Slot = nullptr;
+			bChanged = true;
+		}
+	}
+	if (bChanged) OnRep_Hotbar();
+}

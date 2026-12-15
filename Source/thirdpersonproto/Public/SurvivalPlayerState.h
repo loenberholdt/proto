@@ -63,4 +63,9 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<USurvivalAttributeSet> AttributeSet;
+
+	virtual void BeginPlay() override;
+
+	UFUNCTION()
+	void HandleInventoryChanged();
 };

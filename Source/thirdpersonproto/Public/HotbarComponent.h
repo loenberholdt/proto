@@ -42,6 +42,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hotbar", meta = (ClampMin = "1"))
 	int32 NumSlots = 8;
 
+	// Server only. Called by the Player State as the inventory changes.
+	void AutoAssign(UItemDefinition* Item);
+	void ClearItem(UItemDefinition* Item);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;

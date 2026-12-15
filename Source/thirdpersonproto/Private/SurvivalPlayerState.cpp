@@ -3,6 +3,7 @@
 #include "Engine/Engine.h"
 #include "InventoryComponent.h"
 #include "HotbarComponent.h"
+#include "ItemDefinition.h"
 
 ASurvivalPlayerState::ASurvivalPlayerState()
 {
@@ -50,4 +51,48 @@ void ASurvivalPlayerState::DebugPrintStats() const
 	GEngine->AddOnScreenDebugMessage(104, 10.f, FColor::Orange, FString::Printf(TEXT("Hunger  %.0f / 100"), GetHunger()));
 	GEngine->AddOnScreenDebugMessage(105, 10.f, FColor::Yellow, FString::Printf(TEXT("Thirst  %.0f / 100"), GetThirst()));
 	GEngine->AddOnScreenDebugMessage(106, 10.f, FColor::Purple, FString::Printf(TEXT("Sleep   %.0f / 100"), GetSleep()));
+}
+void ASurvivalPlayerState::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// Only the server manages the hotbar contents.
+	if (HasAuthority() && Inventory)
+	{
+		Inventory->OnInventoryChanged.AddDynamic(this, &ASurvivalPlayerState::HandleInventoryChanged);
+	}
+}
+
+void ASurvivalPlayerState::HandleInventoryChanged()
+{
+	if (!HasAuthority() || !Inventory || !Hotbar) return;
+
+	// 1. Usable items you pick up go on the bar. Raw materials stay in the bag.
+	for (const FInventorySlot& Slot : Inventory->Slots)
+	{
+		if (Slot.IsEmpty()) continue;
+
+		switch (Slot.Item->Category)
+		{
+		case EItemCategory::Tool:
+		case EItemCategory::Weapon:
+		case EItemCategory::Food:
+		case EItemCategory::Potion:
+		case EItemCategory::Placeable:
+			Hotbar->AutoAssign(Slot.Item);
+			break;
+		default:
+			break;
+		}
+	}
+
+	// 2. Items you no longer have leave the bar. Copy first, since we change the array as we go.
+	const TArray<TObjectPtr<UItemDefinition>> OnBar = Hotbar->Slots;
+	for (UItemDefinition* Item : OnBar)
+	{
+		if (Item && Inventory->GetItemCount(Item) == 0)
+		{
+			Hotbar->ClearItem(Item);
+		}
+	}
 }
