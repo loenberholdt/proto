@@ -51,6 +51,22 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement")
 	float RunSpeed = 550.f;
 
+	// How far away it notices you, in cm.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Senses")
+	float SenseRadius = 1500.f;
+
+	// 1 = normal. Higher spooks faster (a rabbit), lower is bolder (a bear).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Senses", meta = (ClampMin = "0.1"))
+	float Skittishness = 1.f;
+
+	// How far from its home spot it wanders while grazing.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement")
+	float WanderRadius = 1000.f;
+
+	// How far it runs each time it flees.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement")
+	float FleeDistance = 1500.f;
+
 	// What you can get by killing it.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Drops")
 	TArray<FCreatureDrop> HuntDrops;
