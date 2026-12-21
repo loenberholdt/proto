@@ -67,6 +67,35 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement")
 	float FleeDistance = 1500.f;
 
+	// --- Taming ---
+// What you must hold to lure it. Leave empty for a creature that can't be tamed this way.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Taming")
+	TObjectPtr<UItemDefinition> TamingItem = nullptr;
+
+	// Seconds of patience needed.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Taming")
+	float TamingTime = 6.f;
+
+	// How close you must be, in cm.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Taming")
+	float TamingRange = 600.f;
+
+	// It only trusts you while its Spook stays below this.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Taming")
+	float TameMaxSpook = 35.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Taming")
+	bool bTameRequiresCrouch = true;
+
+	// --- Companion ---
+	// What a tamed one produces over time (the jackalope sheds antlers).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Companion")
+	TObjectPtr<UItemDefinition> ShedItem = nullptr;
+
+	// 10800 = 180 minutes, per the GDD. We'll use a short number for testing.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Companion")
+	float ShedIntervalSeconds = 10800.f;
+
 	// What you can get by killing it.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Drops")
 	TArray<FCreatureDrop> HuntDrops;

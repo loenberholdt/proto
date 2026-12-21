@@ -2,6 +2,7 @@
 #include "CreatureDefinition.h"
 #include "ItemDefinition.h"
 #include "InventoryComponent.h"
+#include "HotbarComponent.h"
 #include "SurvivalPlayerState.h"
 #include "AIController.h"
 #include "NavigationSystem.h"
@@ -16,6 +17,19 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
+
+#if !UE_BUILD_SHIPPING
+static const TCHAR* ModeToText(ECreatureMode M)
+{
+	switch (M)
+	{
+	case ECreatureMode::Wandering: return TEXT("Wander");
+	case ECreatureMode::Fleeing:   return TEXT("Flee");
+	case ECreatureMode::Luring:    return TEXT("Lured");
+	default:                       return TEXT("Graze");
+	}
+}
+#endif
 
 ACreature::ACreature()
 {
@@ -32,7 +46,6 @@ ACreature::ACreature()
 		Body->SetRelativeScale3D(FVector(0.5f));
 	}
 
-	// Turn to face where it walks, and get an AI brain-controller even when spawned later.
 	bUseControllerRotationYaw = false;
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->RotationRate = FRotator(0.f, 540.f, 0.f);
@@ -65,6 +78,12 @@ float ACreature::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 {
 	if (!HasAuthority() || bDead) return 0.f;
 
+	// You can't hurt your own companion.
+	if (bTamed && EventInstigator && EventInstigator->GetPlayerState<APlayerState>() == OwnerPS.Get())
+	{
+		return 0.f;
+	}
+
 	const float Actual = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	if (Actual <= 0.f) return 0.f;
 
@@ -79,10 +98,11 @@ float ACreature::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	{
 		Die(EventInstigator);
 	}
-	else
+	else if (!bTamed)
 	{
 		// Getting hit maxes the meter and sends it running from whoever did it.
 		Spook = 100.f;
+		TameProgress = 0.f;
 		StartFlee(DamageCauser ? DamageCauser->GetActorLocation() : GetActorLocation());
 	}
 	return Actual;
@@ -92,6 +112,7 @@ void ACreature::Die(AController* Killer)
 {
 	bDead = true;
 	GetWorldTimerManager().ClearTimer(ThinkTimer);
+	GetWorldTimerManager().ClearTimer(ShedTimer);
 
 	ASurvivalPlayerState* PS = Killer ? Killer->GetPlayerState<ASurvivalPlayerState>() : nullptr;
 	if (PS && PS->Inventory && Definition)
@@ -114,6 +135,12 @@ void ACreature::Die(AController* Killer)
 void ACreature::Think()
 {
 	if (bDead || !Definition) return;
+
+	if (bTamed)
+	{
+		ThinkTamed();
+		return;
+	}
 
 	const float Now = GetWorld()->GetTimeSeconds();
 
@@ -138,22 +165,12 @@ void ACreature::Think()
 	Spook = FMath::Clamp(Spook + (Threat * 60.f * Definition->Skittishness - 10.f) * ThinkInterval, 0.f, 100.f);
 
 	// 3. Decide what to do.
-	if (Mode != ECreatureMode::Fleeing)
+	if (Mode != ECreatureMode::Fleeing && Spook >= SpookThreshold)
 	{
-		if (Spook >= SpookThreshold)
-		{
-			StartFlee(ThreatLocation);
-		}
-		else if (Mode == ECreatureMode::Grazing)
-		{
-			if (Now >= ModeEndTime) StartWander();
-		}
-		else // Wandering
-		{
-			if (IsMoveIdle() || Now >= ModeEndTime) StartGraze();
-		}
+		TameProgress = 0.f;
+		StartFlee(ThreatLocation);
 	}
-	else
+	else if (Mode == ECreatureMode::Fleeing)
 	{
 		if (Spook <= CalmThreshold)
 		{
@@ -164,16 +181,165 @@ void ACreature::Think()
 			StartFlee(ThreatLocation); // arrived but still scared: keep running
 		}
 	}
+	else
+	{
+		// Is someone patiently offering what it wants?
+		APawn* Lurer = (Spook < Definition->TameMaxSpook) ? FindLurer() : nullptr;
+		if (Lurer)
+		{
+			AAIController* AI = Cast<AAIController>(GetController());
+			if (Mode != ECreatureMode::Luring)
+			{
+				Mode = ECreatureMode::Luring;
+				GetCharacterMovement()->MaxWalkSpeed = Definition->WalkSpeed;
+				if (AI) AI->StopMovement();
+			}
+
+			TameProgress += ThinkInterval;
+
+			const float Dist = FVector::Dist(GetActorLocation(), Lurer->GetActorLocation());
+			if (AI && Dist > 130.f && IsMoveIdle())
+			{
+				AI->MoveToActor(Lurer, 100.f);
+			}
+
+			if (TameProgress >= Definition->TamingTime)
+			{
+				Tame(Lurer);
+				return;
+			}
+		}
+		else
+		{
+			// Patience drains when you stop doing it right.
+			TameProgress = FMath::Max(0.f, TameProgress - ThinkInterval);
+
+			if (Mode == ECreatureMode::Luring)
+			{
+				StartGraze();
+			}
+			else if (Mode == ECreatureMode::Grazing)
+			{
+				if (Now >= ModeEndTime) StartWander();
+			}
+			else // Wandering
+			{
+				if (IsMoveIdle() || Now >= ModeEndTime) StartGraze();
+			}
+		}
+	}
 
 #if !UE_BUILD_SHIPPING
-	// Temporary tuning aid: shows the meter above its head.
-	const TCHAR* ModeName = Mode == ECreatureMode::Fleeing ? TEXT("Flee")
-		: Mode == ECreatureMode::Wandering ? TEXT("Wander") : TEXT("Graze");
+	// Temporary tuning aid: shows the meters above its head.
 	DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 70.f),
-		FString::Printf(TEXT("%s  Spook %.0f"), ModeName, Spook),
+		FString::Printf(TEXT("%s  Spook %.0f  Tame %.1f/%.0f"),
+			ModeToText(Mode), Spook, TameProgress, Definition->TamingTime),
 		nullptr, FColor::White, ThinkInterval + 0.05f);
 #endif
 }
+
+void ACreature::ThinkTamed()
+{
+	AAIController* AI = Cast<AAIController>(GetController());
+	const ASurvivalPlayerState* PS = OwnerPS.Get();
+	APawn* OwnerPawn = PS ? PS->GetPawn() : nullptr;
+	if (!AI || !OwnerPawn) return;
+
+	// Trot to catch up if far behind, stroll when close.
+	const float Dist = FVector::Dist(GetActorLocation(), OwnerPawn->GetActorLocation());
+	GetCharacterMovement()->MaxWalkSpeed = (Dist > 700.f) ? Definition->RunSpeed : Definition->WalkSpeed;
+
+	if (Dist > 350.f && IsMoveIdle())
+	{
+		AI->MoveToActor(OwnerPawn, 200.f);
+	}
+
+#if !UE_BUILD_SHIPPING
+	DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 70.f),
+		TEXT("Tamed"), nullptr, FColor::Green, ThinkInterval + 0.05f);
+#endif
+}
+
+// ---------------------------------------------------------------- taming
+
+APawn* ACreature::FindLurer() const
+{
+	if (!Definition->TamingItem) return nullptr;
+
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		APawn* P = PC ? PC->GetPawn() : nullptr;
+		if (!P) continue;
+
+		if (FVector::Dist(GetActorLocation(), P->GetActorLocation()) > Definition->TamingRange) continue;
+
+		if (Definition->bTameRequiresCrouch)
+		{
+			const ACharacter* C = Cast<ACharacter>(P);
+			if (!C || !C->bIsCrouched) continue;
+		}
+
+		const ASurvivalPlayerState* PS = P->GetPlayerState<ASurvivalPlayerState>();
+		if (!PS || !PS->Hotbar) continue;
+		if (PS->Hotbar->GetSelectedItem() != Definition->TamingItem) continue;
+
+		return P;
+	}
+	return nullptr;
+}
+
+void ACreature::Tame(APawn* NewOwner)
+{
+	ASurvivalPlayerState* PS = NewOwner ? NewOwner->GetPlayerState<ASurvivalPlayerState>() : nullptr;
+	if (!PS || !Definition) return;
+
+	// It eats the treat.
+	if (Definition->TamingItem && PS->Inventory)
+	{
+		PS->Inventory->RemoveItem(Definition->TamingItem, 1);
+	}
+
+	bTamed = true;
+	OwnerPS = PS;
+	Spook = 0.f;
+	TameProgress = 0.f;
+
+	if (AAIController* AI = Cast<AAIController>(GetController()))
+	{
+		AI->StopMovement();
+	}
+	GetCharacterMovement()->MaxWalkSpeed = Definition->WalkSpeed;
+
+	if (Definition->ShedItem && Definition->ShedIntervalSeconds > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(ShedTimer, this, &ACreature::Shed,
+			Definition->ShedIntervalSeconds, true);
+	}
+
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(311, 4.f, FColor::Green,
+			FString::Printf(TEXT("Tamed: %s!"), *Definition->DisplayName.ToString()));
+	}
+}
+
+void ACreature::Shed()
+{
+	ASurvivalPlayerState* PS = OwnerPS.Get();
+	if (!PS || !PS->Inventory || !Definition || !Definition->ShedItem) return;
+
+	const int32 Leftover = PS->Inventory->AddItem(Definition->ShedItem, 1);
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(312, 4.f, Leftover > 0 ? FColor::Red : FColor::Cyan,
+			Leftover > 0 ? TEXT("Inventory full: lost a shed item")
+			: TEXT("Your companion shed something."));
+	}
+	PS->Inventory->DebugPrint();
+}
+
+// ---------------------------------------------------------------- senses and movement
 
 float ACreature::ComputeThreat(const APawn* P) const
 {

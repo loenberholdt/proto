@@ -6,12 +6,14 @@
 
 class UCreatureDefinition;
 class UStaticMeshComponent;
+class ASurvivalPlayerState;
 
 enum class ECreatureMode : uint8
 {
 	Grazing,
 	Wandering,
-	Fleeing
+	Fleeing,
+	Luring // drawn toward a player who is taming it
 };
 
 UCLASS()
@@ -38,6 +40,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Creature")
 	float GetSpook() const { return Spook; }
 
+	UFUNCTION(BlueprintPure, Category = "Creature")
+	bool IsTamed() const { return bTamed; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -45,9 +50,15 @@ protected:
 
 	// The brain: runs a few times a second, server only.
 	void Think();
+	void ThinkTamed();
 	void StartGraze();
 	void StartWander();
 	void StartFlee(const FVector& ThreatLocation);
+
+	// Taming and companion
+	APawn* FindLurer() const;
+	void Tame(APawn* NewOwner);
+	void Shed();
 
 	float ComputeThreat(const APawn* Pawn) const;
 	bool PickNavPointAround(const FVector& Origin, float Radius, FVector& OutPoint) const;
@@ -62,6 +73,11 @@ private:
 	float ModeEndTime = 0.f;
 	FVector HomeLocation = FVector::ZeroVector;
 	FTimerHandle ThinkTimer;
+
+	float TameProgress = 0.f;
+	bool bTamed = false;
+	TWeakObjectPtr<ASurvivalPlayerState> OwnerPS;
+	FTimerHandle ShedTimer;
 
 	static constexpr float ThinkInterval = 0.2f;
 	static constexpr float SpookThreshold = 60.f; // flee above this
