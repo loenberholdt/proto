@@ -42,6 +42,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	int32 GetItemCount(const UItemDefinition* Item) const;
+	
+	UFUNCTION(BlueprintPure, Category = "Inventory")
+	const TArray<FInventorySlot>& GetSlots() const { return Slots; }
 
 	UFUNCTION(BlueprintCallable, Category = "Inventory|Debug")
 	void DebugPrint() const;
